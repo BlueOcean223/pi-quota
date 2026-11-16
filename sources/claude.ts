@@ -16,7 +16,7 @@ import { bearer } from "./shared.ts";
 
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 /** Matches the identity pi's own Anthropic OAuth requests send. */
-const CLAUDE_CLI_VERSION = "2.1.280";
+const CLAUDE_CLI_VERSION = "2.1.322";
 
 const WINDOWS: Array<[key: string, label: string]> = [
 	["five_hour", "5 小时"],
