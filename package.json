@@ -21,7 +21,9 @@
 	},
 	"scripts": {
 		"test": "bun test",
-		"typecheck": "tsc --noEmit"
+		"typecheck": "tsc --noEmit",
+		"verify-pack": "node scripts/verify-pack.mjs",
+		"prepublishOnly": "bun run test && bun run typecheck && bun run verify-pack"
 	},
 	"pi": {
 		"extensions": ["./index.ts"]
@@ -39,7 +41,8 @@
 		"types.ts",
 		"sources/*.ts",
 		"!**/*.test.ts",
-		"README.zh-CN.md"
+		"README.zh-CN.md",
+		"CHANGELOG.md"
 	],
 	"keywords": ["pi-package", "pi", "pi-coding-agent", "quota", "usage", "balance", "rate-limit", "new-api"],
 	"peerDependencies": {
