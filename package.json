@@ -1,6 +1,6 @@
 {
 	"name": "@blueocean223/pi-quota",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "/quota for pi: check subscription rate limits (Claude, Codex, Copilot, Kimi, GLM, MiniMax) and API key balances, including NewAPI / Sub2API relays",
 	"license": "MIT",
 	"author": "BlueOcean223",
