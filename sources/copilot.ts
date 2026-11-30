@@ -25,9 +25,10 @@ export const copilot: Source = {
 		const result = await http.getJson(`https://${apiHost(target.credential?.enterpriseUrl)}/copilot_internal/user`, {
 			headers: {
 				authorization: `token ${githubToken}`,
-				"editor-version": "vscode/1.96.2",
-				"editor-plugin-version": "copilot-chat/0.26.7",
-				"x-github-api-version": "2025-04-01",
+				"editor-version": "vscode/1.107.0",
+				"editor-plugin-version": "copilot-chat/0.35.0",
+				"user-agent": "GitHubCopilotChat/0.35.0",
+				"x-github-api-version": "2026-06-01",
 			},
 		});
 		return parseCopilotUsage(expectJson(result, "GitHub "));

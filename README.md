@@ -51,7 +51,7 @@ The interface is in Chinese.
 | `api.moonshot.cn`, `api.moonshot.ai` | Balance |
 | `openrouter.ai` | Account credits and the key's own limit |
 | `api.siliconflow.cn`, `.com` | Balance |
-| `opencode.ai/zen/go` (OpenCode Go) | 5-hour, 7-day and monthly windows |
+| `opencode.ai/inference/go`, `opencode.ai/zen/go` (OpenCode Go) | 5-hour, 7-day and monthly windows |
 
 **Relays and aggregators**: a provider with its own `baseUrl` in models.json is probed in this order:
 

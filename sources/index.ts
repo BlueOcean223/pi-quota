@@ -59,7 +59,7 @@ const HOST_SOURCES: Array<[RegExp, Source]> = [
 ];
 
 /** Hosts that sell more than one product, told apart by path. Matched against `host/path`. */
-const PATH_SOURCES: Array<[RegExp, Source]> = [[/^opencode\.ai\/zen\/go(\/|$)/, opencodeGo]];
+const PATH_SOURCES: Array<[RegExp, Source]> = [[/^opencode\.ai\/(zen|inference)\/go(\/|$)/, opencodeGo]];
 
 /** Official endpoints where an ordinary key cannot read a balance. */
 const NO_BALANCE_API: Array<[RegExp, string]> = [

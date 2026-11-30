@@ -21,7 +21,7 @@ export const opencodeGo: Source = {
 	id: "opencode-go",
 	label: "OpenCode Go",
 	async fetch(target, http) {
-		// Built from the origin: the configured base URL may or may not end in /v1.
+		// Built from the origin: base URLs live under /inference/go/* (pi 1.7+) or legacy /zen/go/*.
 		const result = await http.getJson(`${originOf(target.baseUrl)}/zen/go/v1/usage`, {
 			headers: { authorization: `Bearer ${bearer(target)}` },
 		});

@@ -158,10 +158,16 @@ describe("copilot", () => {
 		]);
 	});
 
-	test("asks with the GitHub token, which pi stores as the refresh token", async () => {
+	test("asks with the GitHub token and pi's Copilot headers", async () => {
 		const { http, calls } = fakeHttp({ "https://api.github.com/copilot_internal/user": json({ quota_snapshots: {} }) });
 		await copilot.fetch(target({ auth: "oauth", token: "copilot-token", credential: { refresh: "gho_abc" } }), http);
-		expect(calls[0]!.headers.authorization).toBe("token gho_abc");
+		expect(calls[0]!.headers).toEqual({
+			authorization: "token gho_abc",
+			"editor-version": "vscode/1.107.0",
+			"editor-plugin-version": "copilot-chat/0.35.0",
+			"user-agent": "GitHubCopilotChat/0.35.0",
+			"x-github-api-version": "2026-06-01",
+		});
 	});
 
 	test("goes to the enterprise API host when the login was for one", async () => {
@@ -588,7 +594,13 @@ describe("opencode go", () => {
 	};
 
 	test("asks the service root whatever the base URL ends in", async () => {
-		for (const baseUrl of ["https://opencode.ai/zen/go", "https://opencode.ai/zen/go/v1"]) {
+		for (const baseUrl of [
+			"https://opencode.ai/inference/go/anthropic",
+			"https://opencode.ai/inference/go/google/v1beta",
+			"https://opencode.ai/inference/go/openai/v1",
+			"https://opencode.ai/zen/go",
+			"https://opencode.ai/zen/go/v1",
+		]) {
 			const { http, calls } = fakeHttp({ "https://opencode.ai/zen/go/v1/usage": json(usage) });
 			const report = await opencodeGo.fetch(target({ provider: "opencode-go", baseUrl }), http);
 			expect(calls.map((call) => call.url)).toEqual(["https://opencode.ai/zen/go/v1/usage"]);

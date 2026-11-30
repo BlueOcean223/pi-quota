@@ -49,7 +49,7 @@ Esc 关闭  ·  r 刷新
 | `api.moonshot.cn`、`api.moonshot.ai` | 余额 |
 | `openrouter.ai` | 账户 credits、key 自己的限额 |
 | `api.siliconflow.cn`、`.com` | 余额 |
-| `opencode.ai/zen/go`（OpenCode Go） | 5 小时、7 天、本月窗口 |
+| `opencode.ai/inference/go`、`opencode.ai/zen/go`（OpenCode Go） | 5 小时、7 天、本月窗口 |
 
 **中转站 / 聚合平台**：models.json 里自定义 `baseUrl` 的 provider，按顺序探测：
 
