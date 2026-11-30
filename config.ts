@@ -22,8 +22,8 @@
  */
 
 import { execSync } from "node:child_process";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { hostOf, obj } from "./http.ts";
 import type { ProviderSettings } from "./types.ts";
@@ -133,6 +133,7 @@ export function readConfigText(path = getConfigPath()): string | undefined {
 
 /** Owner-only, like pi's auth.json, since it can hold access tokens. */
 export function writeConfigText(text: string, path = getConfigPath()): void {
+	mkdirSync(dirname(path), { recursive: true });
 	writeFileSync(path, text, { mode: 0o600 });
 	chmodSync(path, 0o600);
 }
@@ -162,9 +163,10 @@ function hasComments(text: string): boolean {
 	return text.replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, (m) => (m[0] === '"' ? m : "")) !== text;
 }
 
-/** Strip `//` comments and trailing commas outside string literals, as pi does for models.json. */
+/** Strip an optional UTF-8 BOM, `//` comments and trailing commas outside string literals, as pi does for models.json. */
 function stripJsonComments(input: string): string {
 	return input
+		.replace(/^\uFEFF/, "")
 		.replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, (m) => (m[0] === '"' ? m : ""))
 		.replace(/"(?:\\.|[^"\\])*"|,(\s*[}\]])/g, (m, tail) => tail ?? (m[0] === '"' ? m : ""));
 }

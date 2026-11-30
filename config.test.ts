@@ -3,7 +3,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { parseConfig, settingsFor, siteUpdate } from "./config.ts";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadConfig, parseConfig, readAgentJson, settingsFor, siteUpdate, writeConfigText } from "./config.ts";
 
 describe("parseConfig", () => {
 	test("reads sites by host, accepting a URL for the key", () => {
@@ -14,6 +17,27 @@ describe("parseConfig", () => {
 		}`);
 		expect(config.sites).toEqual({ "new-api.example.com": { accessToken: "t" }, "anyrouter.top": { type: "off" } });
 		expect(config.providers).toEqual({ "tw-codex": { userId: 7 } });
+	});
+
+	test("strips an optional leading UTF-8 BOM", () => {
+		const config = parseConfig(`\uFEFF{ "sites": { "relay.example.com": { "accessToken": "t" } } }`);
+		expect(config.sites).toEqual({ "relay.example.com": { accessToken: "t" } });
+
+		const dir = mkdtempSync(join(tmpdir(), "pi-quota-bom-"));
+		const prevAgentDir = process.env.PI_CODING_AGENT_DIR;
+		try {
+			const quotaPath = join(dir, "quota.json");
+			writeFileSync(quotaPath, `\uFEFF{ "sites": { "relay.example.com": { "type": "newapi" } } }`);
+			expect(loadConfig(quotaPath)).toEqual({ sites: { "relay.example.com": { type: "newapi" } }, providers: {} });
+
+			process.env.PI_CODING_AGENT_DIR = dir;
+			writeFileSync(join(dir, "models.json"), `\uFEFF{ "providers": { "relay": { "baseUrl": "https://relay.example.com" } } }`);
+			expect(readAgentJson("models.json")).toEqual({ providers: { relay: { baseUrl: "https://relay.example.com" } } });
+		} finally {
+			if (prevAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+			else process.env.PI_CODING_AGENT_DIR = prevAgentDir;
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 
@@ -57,5 +81,24 @@ describe("siteUpdate", () => {
 
 	test("refuses a file that does not parse", () => {
 		expect(() => siteUpdate("{ nope", "a", { accessToken: "t" }, [])).toThrow();
+	});
+
+	test("accepts an existing file with a leading UTF-8 BOM", () => {
+		const { text } = siteUpdate('\uFEFF{ "sites": { "a": { "type": "newapi" } } }', "a", { accessToken: "t" }, []);
+		expect(JSON.parse(text)).toEqual({ sites: { a: { type: "newapi", accessToken: "t" } } });
+	});
+});
+
+describe("writeConfigText", () => {
+	test("creates missing parent directories and writes owner-only", () => {
+		const root = mkdtempSync(join(tmpdir(), "pi-quota-write-"));
+		try {
+			const nested = join(root, "fresh-agent-dir", "nested", "quota.json");
+			writeConfigText('{"sites":{}}\n', nested);
+			expect(readFileSync(nested, "utf8")).toBe('{"sites":{}}\n');
+			expect(statSync(nested).mode & 0o777).toBe(0o600);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 });

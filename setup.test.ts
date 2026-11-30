@@ -6,9 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionCommandContext, ExtensionUIDialogOptions } from "@earendil-works/pi-coding-agent";
 import type { SetupRequest } from "./panel.ts";
-import { runSetup } from "./setup.ts";
+import { displayPath, runSetup } from "./setup.ts";
 import type { Http, HttpResult } from "./types.ts";
 
 const agentDir = mkdtempSync(join(tmpdir(), "pi-quota-setup-"));
@@ -40,11 +40,13 @@ function site(self: (headers: Record<string, string>) => HttpResult): Http {
 
 function fakeContext(answers: Array<string | undefined>, choice?: string) {
 	const asked: string[] = [];
+	const inputCalls: Array<{ title: string; placeholder: string | undefined; opts: ExtensionUIDialogOptions | undefined }> = [];
 	const notices: Array<[string, string | undefined]> = [];
 	const ctx = {
 		ui: {
-			input: async (title: string) => {
+			input: async (title: string, placeholder?: string, opts?: ExtensionUIDialogOptions) => {
 				asked.push(title);
+				inputCalls.push({ title, placeholder, opts });
 				return answers.shift();
 			},
 			select: async (title: string, options: string[]) => {
@@ -56,7 +58,7 @@ function fakeContext(answers: Array<string | undefined>, choice?: string) {
 			setStatus: () => {},
 		},
 	} as unknown as ExtensionCommandContext;
-	return { ctx, asked, notices };
+	return { ctx, asked, inputCalls, notices };
 }
 
 const request: SetupRequest = {
@@ -68,11 +70,13 @@ const ok = json({ success: true, data: { quota: 25_000_000 } });
 
 describe("runSetup", () => {
 	test("checks the token, saves it under the site, owner-only", async () => {
-		const { ctx, notices } = fakeContext(["  dash-token  "]);
+		const { ctx, inputCalls, notices } = fakeContext(["  dash-token  "]);
 		expect(await runSetup(ctx, [request], site(() => ok))).toBe(true);
+		expect(inputCalls[0]!.placeholder).toBeUndefined();
+		expect(inputCalls[0]!.opts).toEqual({ blockedKind: "auth" });
 		expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({ sites: { "relay.example.com": { accessToken: "dash-token" } } });
 		expect(statSync(configPath).mode & 0o777).toBe(0o600);
-		expect(notices).toEqual([["已保存到 " + configPath.replace(process.env.HOME ?? "~", "~") + "，账户余额 ¥250.00", "info"]]);
+		expect(notices).toEqual([["已保存到 " + displayPath(configPath) + "，账户余额 ¥250.00", "info"]]);
 	});
 
 	test("asks for the user id only when the site wants it", async () => {
@@ -112,5 +116,15 @@ describe("runSetup", () => {
 		expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({
 			sites: { "anyrouter.top": { type: "off" }, "relay.example.com": { accessToken: "fresh" } },
 		});
+	});
+});
+
+describe("displayPath", () => {
+	test("shortens home and paths inside it, but leaves sibling directories intact", () => {
+		expect(displayPath("/Users/foo/.pi/agent/quota.json", "/Users/foo")).toBe("~/.pi/agent/quota.json");
+		expect(displayPath("/Users/foo", "/Users/foo")).toBe("~");
+		expect(displayPath("/Users/foo2/pi/quota.json", "/Users/foo")).toBe("/Users/foo2/pi/quota.json");
+		expect(displayPath("/Users/foo/.pi/agent/quota.json", "/Users/foo/")).toBe("~/.pi/agent/quota.json");
+		expect(displayPath("/tmp/quota.json", "/")).toBe("/tmp/quota.json");
 	});
 });

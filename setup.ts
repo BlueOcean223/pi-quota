@@ -9,6 +9,7 @@
  */
 
 import { homedir } from "node:os";
+import { sep } from "node:path";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { getConfigPath, readConfigText, siteUpdate, writeConfigText } from "./config.ts";
 import { formatAmount } from "./format.ts";
@@ -25,7 +26,7 @@ export async function runSetup(ctx: ExtensionCommandContext, requests: SetupRequ
 	const { site, origin } = request.setup;
 
 	// pi's input dialog shows no placeholder, so the hint goes in the title.
-	const token = (await ctx.ui.input(`${site} 的系统访问令牌（NewAPI 控制台「个人设置」里生成）`))?.trim();
+	const token = (await ctx.ui.input(`${site} 的系统访问令牌（NewAPI 控制台「个人设置」里生成）`, undefined, { blockedKind: "auth" }))?.trim();
 	if (!token) return false;
 	const patch: ProviderSettings = { accessToken: token };
 
@@ -80,9 +81,9 @@ function fail(ctx: ExtensionCommandContext, message: string): false {
 	return false;
 }
 
-function displayPath(path: string): string {
-	const home = homedir();
-	return path.startsWith(home) ? `~${path.slice(home.length)}` : path;
+export function displayPath(path: string, home = homedir()): string {
+	const root = home.length > 1 && home.endsWith(sep) ? home.slice(0, -1) : home;
+	return path === root || path.startsWith(`${root}${sep}`) ? `~${path.slice(root.length)}` : path;
 }
 
 function messageOf(error: unknown): string {
