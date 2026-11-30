@@ -75,8 +75,15 @@ async function run(deps: QueryDeps, state: QueryState): Promise<void> {
 
 	const picked: Array<{ candidate: (typeof candidates)[number]; source: Source }> = [];
 	for (const candidate of candidates) {
+		if (candidate.settings.type === "off") continue;
 		if (!candidate.configured) {
-			state.skipped.push({ provider: candidate.provider, name: candidate.name, reason: "还没有凭据，先 /login 或在 models.json 里配 key" });
+			state.skipped.push({
+				provider: candidate.provider,
+				name: candidate.name,
+				reason: candidate.storedAuthFailed
+					? "auth.json 里的凭据解析失败（!command 未返回 key）"
+					: "还没有凭据，先 /login 或在 models.json 里配 key",
+			});
 			continue;
 		}
 		const pick = pickSource({

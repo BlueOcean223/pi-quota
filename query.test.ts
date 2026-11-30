@@ -10,7 +10,7 @@ import { join } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { startQuery } from "./query.ts";
 import { type PickInput, pickSource } from "./sources/index.ts";
-import type { CandidateContext } from "./targets.ts";
+import { type CandidateContext, providerIds } from "./targets.ts";
 import type { Http, HttpResult } from "./types.ts";
 
 function pick(overrides: Partial<PickInput>) {
@@ -40,7 +40,12 @@ describe("pickSource", () => {
 		expect(pick({ baseUrl: "https://api.moonshot.cn/v1", custom: false })).toBe("moonshot");
 		expect(pick({ baseUrl: "https://openrouter.ai/api/v1", custom: false })).toBe("openrouter");
 		expect(pick({ baseUrl: "https://api.siliconflow.cn/v1" })).toBe("siliconflow");
+		expect(pick({ provider: "opencode-go", baseUrl: "https://opencode.ai/inference/go/anthropic", custom: false })).toBe("opencode-go");
+		expect(pick({ provider: "opencode-go", baseUrl: "https://opencode.ai/inference/go/google/v1beta", custom: false })).toBe("opencode-go");
+		expect(pick({ provider: "opencode-go", baseUrl: "https://opencode.ai/inference/go/openai/v1", custom: false })).toBe("opencode-go");
 		expect(pick({ provider: "opencode-go", baseUrl: "https://opencode.ai/zen/go/v1", custom: false })).toBe("opencode-go");
+		expect(pick({ provider: "opencode", baseUrl: "https://opencode.ai/inference/openai/v1", custom: false })).toStartWith("unsupported");
+		expect(pick({ provider: "opencode", baseUrl: "https://opencode.ai/inference/google/v1beta", custom: false })).toStartWith("unsupported");
 		expect(pick({ provider: "opencode", baseUrl: "https://opencode.ai/zen/v1", custom: false })).toStartWith("unsupported");
 	});
 
@@ -75,6 +80,7 @@ interface FakeProvider {
 	key?: string;
 	oauth?: boolean;
 	configured?: boolean;
+	authStatus?: { configured: boolean; source?: string };
 }
 
 function model(provider: FakeProvider): Model<Api> {
@@ -84,12 +90,21 @@ function model(provider: FakeProvider): Model<Api> {
 function fakeContext(providers: FakeProvider[], current?: string): CandidateContext {
 	const models = providers.map(model);
 	const find = (id: string) => providers.find((p) => p.id === id)!;
+	const withAuthStatus = providers.some((p) => p.authStatus !== undefined);
 	const registry = {
 		getAll: () => models,
 		getAvailable: () => models.filter((m) => find(m.provider).configured !== false),
 		getProviderDisplayName: (id: string) => find(id).name ?? id,
 		isUsingOAuth: (m: Model<Api>) => find(m.provider).oauth === true,
 		hasConfiguredAuth: (m: Model<Api>) => find(m.provider).configured !== false,
+		...(withAuthStatus
+			? {
+					getProviderAuthStatus: (id: string) => {
+						const p = find(id);
+						return p.authStatus ?? { configured: p.configured !== false };
+					},
+				}
+			: {}),
 		getApiKeyAndHeaders: async (m: Model<Api>) => {
 			const p = find(m.provider);
 			return p.key ? { ok: true, apiKey: p.key } : { ok: false, error: `No API key found for "${p.id}"` };
@@ -223,6 +238,43 @@ describe("startQuery", () => {
 		const ctx = fakeContext([{ id: "anthropic", baseUrl: "https://api.anthropic.com", configured: false }]);
 		const { state } = await run(ctx, counting({}).http, { only: "anthropic" });
 		expect(state.skipped[0]!.reason).toContain("还没有凭据");
+	});
+
+	test("a broken stored credential is surfaced in default /quota and /quota <provider>", async () => {
+		const ctx = fakeContext([
+			{ id: "deepseek", name: "DeepSeek", baseUrl: "https://api.deepseek.com", key: "sk-ok" },
+			{
+				id: "kimi-coding",
+				name: "Kimi",
+				baseUrl: "https://api.kimi.com/coding",
+				configured: false,
+				authStatus: { configured: false, source: "stored" },
+			},
+			{
+				id: "openai",
+				name: "OpenAI",
+				baseUrl: "https://api.openai.com/v1",
+				configured: false,
+				authStatus: { configured: false },
+			},
+		]);
+		const { http, seen } = counting(DEEPSEEK);
+		const { state } = await run(ctx, http);
+		expect(state.rows.map((row) => row.providers)).toEqual([["deepseek"]]);
+		expect(state.skipped).toEqual([
+			{ provider: "kimi-coding", name: "Kimi", reason: "auth.json 里的凭据解析失败（!command 未返回 key）" },
+		]);
+		expect(seen).toEqual(["https://api.deepseek.com/user/balance"]);
+		expect(providerIds(ctx)).toEqual(["deepseek", "kimi-coding"]);
+
+		const single = await run(ctx, counting({}).http, { only: "kimi-coding" });
+		expect(single.state.rows).toEqual([]);
+		expect(single.state.skipped).toEqual([
+			{ provider: "kimi-coding", name: "Kimi", reason: "auth.json 里的凭据解析失败（!command 未返回 key）" },
+		]);
+
+		const off = await run(ctx, counting(DEEPSEEK).http, { config: { sites: {}, providers: { "kimi-coding": { type: "off" } } } });
+		expect(off.state.skipped).toEqual([]);
 	});
 
 	test("asking for a provider that does not exist says so", async () => {
