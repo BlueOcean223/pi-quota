@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { KeybindingsManager, TUI_KEYBINDINGS, visibleWidth } from "@earendil-works/pi-tui";
 import { bodyHeight, createPanel, HOST_ROWS, type PanelResult } from "./panel.ts";
 import type { QueryState, Row } from "./query.ts";
 import { bodyLines, headerLine, plainStyle } from "./render.ts";
@@ -144,7 +144,7 @@ describe("headerLine", () => {
 
 const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
 
-function mountPanel(current: () => QueryState, rows = 30) {
+function mountPanel(current: () => QueryState, rows = 30, keybindings?: KeybindingsManager) {
 	let closed = false;
 	let result: PanelResult;
 	let refreshed = 0;
@@ -152,7 +152,7 @@ function mountPanel(current: () => QueryState, rows = 30) {
 	const panel = createPanel({ state: current, subscribe: () => () => {}, refresh: () => refreshed++ })(
 		tui as never,
 		theme as never,
-		undefined as never,
+		keybindings as never,
 		(value) => {
 			closed = true;
 			result = value;
@@ -162,6 +162,11 @@ function mountPanel(current: () => QueryState, rows = 30) {
 }
 
 describe("panel", () => {
+	test("captures fullscreen viewport keys so PageUp/PageDown scroll the panel", () => {
+		const { panel } = mountPanel(() => state([]));
+		expect(panel.capturesViewportInput).toBe(true);
+	});
+
 	test("leaves pi its rows on any terminal height", () => {
 		const many = state(Array.from({ length: 12 }, (_, i) => row({ providers: [`p${i}`], names: [`p${i}`] })));
 		for (const rows of [12, 20, 30, 50]) {
@@ -208,5 +213,47 @@ describe("panel", () => {
 		panel.handleInput!("\x1b");
 		expect(closed()).toBe(true);
 		expect(result()).toBeUndefined();
+	});
+
+	test("honors remapped pageUp/pageDown keybindings", () => {
+		const many = state(Array.from({ length: 12 }, (_, i) => row({ providers: [`p${i}`], names: [`p${i}`] })));
+		const kb = new KeybindingsManager(TUI_KEYBINDINGS, {
+			"tui.select.pageDown": "ctrl+d",
+			"tui.select.pageUp": "ctrl+u",
+		});
+		const { panel } = mountPanel(() => many, 20, kb);
+		const first = panel.render(80);
+		expect(first.at(-1)).toContain("1-11/");
+
+		// Default PageDown no longer moves when remapped away.
+		panel.handleInput!("\x1b[6~");
+		expect(panel.render(80)[2]).toBe(first[2]);
+
+		// Remapped Ctrl+D pages down by bodyRows (11), Ctrl+U pages back to the top.
+		panel.handleInput!("\x04");
+		const paged = panel.render(80);
+		expect(paged.at(-1)).toContain("12-22/");
+		expect(paged[2]).not.toBe(first[2]);
+
+		panel.handleInput!("\x15");
+		expect(panel.render(80)[2]).toBe(first[2]);
+	});
+
+	test("derives the close key hint from tui.select.cancel when remapped, falling back to Esc", () => {
+		const defaults = mountPanel(() => state([]), 30, new KeybindingsManager(TUI_KEYBINDINGS));
+		expect(defaults.panel.render(80).at(-1)).toContain("Esc 关闭");
+
+		const unbound = mountPanel(() => state([]), 30, new KeybindingsManager(TUI_KEYBINDINGS, { "tui.select.cancel": [] }));
+		expect(unbound.panel.render(80).at(-1)).toContain("Esc 关闭");
+
+		const remapped = mountPanel(() => state([]), 30, new KeybindingsManager(TUI_KEYBINDINGS, { "tui.select.cancel": "ctrl+g" }));
+		expect(remapped.panel.render(80).at(-1)).toContain("Ctrl+G 关闭");
+		remapped.panel.handleInput!("\x1b");
+		expect(remapped.closed()).toBe(false);
+		remapped.panel.handleInput!("\x07");
+		expect(remapped.closed()).toBe(true);
+
+		const multi = mountPanel(() => state([]), 30, new KeybindingsManager(TUI_KEYBINDINGS, { "tui.select.cancel": ["ctrl+g", "ctrl+x"] }));
+		expect(multi.panel.render(80).at(-1)).toContain("Ctrl+G/Ctrl+X 关闭");
 	});
 });

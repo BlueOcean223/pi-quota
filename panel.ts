@@ -75,6 +75,8 @@ export function createPanel(deps: PanelDeps) {
 		const isConfirm = bound("tui.select.confirm", "enter");
 		const isUp = bound("tui.select.up", "up");
 		const isDown = bound("tui.select.down", "down");
+		const isPageUp = bound("tui.select.pageUp", Key.pageUp);
+		const isPageDown = bound("tui.select.pageDown", Key.pageDown);
 		/** Letters arrive as escape sequences under the Kitty and modifyOtherKeys protocols. */
 		const letter = (data: string): string => parseKey(data) ?? data;
 
@@ -89,7 +91,7 @@ export function createPanel(deps: PanelDeps) {
 		}
 
 		function hintRow(width: number): string {
-			const hints = ["Esc 关闭", "r 刷新"];
+			const hints = [`${cancelKeyLabel(keybindings)} 关闭`, "r 刷新"];
 			if (setupRequests(deps.state()).length > 0) hints.push("c 填访问令牌");
 			if (bodyCount > bodyRows) hints.push("↑↓ 滚动", `${scroll + 1}-${Math.min(bodyCount, scroll + bodyRows)}/${bodyCount}`);
 			let row = "";
@@ -101,7 +103,7 @@ export function createPanel(deps: PanelDeps) {
 			return theme.fg("dim", row);
 		}
 
-		function render(width: number): string[] {
+		function render(width: number): readonly string[] {
 			const rows = tui.terminal.rows;
 			if (cachedLines && cachedWidth === width && cachedRows === rows) return cachedLines;
 			cachedWidth = width;
@@ -126,6 +128,7 @@ export function createPanel(deps: PanelDeps) {
 		}
 
 		return {
+			capturesViewportInput: true,
 			render,
 			invalidate() {
 				cachedLines = undefined;
@@ -136,8 +139,8 @@ export function createPanel(deps: PanelDeps) {
 			handleInput(data: string): void {
 				if (isUp(data)) return scrollBy(-1);
 				if (isDown(data)) return scrollBy(1);
-				if (matchesKey(data, Key.pageUp)) return scrollBy(-bodyRows);
-				if (matchesKey(data, Key.pageDown)) return scrollBy(bodyRows);
+				if (isPageUp(data)) return scrollBy(-bodyRows);
+				if (isPageDown(data)) return scrollBy(bodyRows);
 				const key = letter(data);
 				if (key === "r") {
 					scroll = 0;
@@ -154,4 +157,56 @@ export function createPanel(deps: PanelDeps) {
 			},
 		};
 	};
+}
+
+const KEY_NAMES: Record<string, string> = {
+	escape: "Esc",
+	esc: "Esc",
+	enter: "Enter",
+	return: "Enter",
+	tab: "Tab",
+	space: "Space",
+	backspace: "Backspace",
+	delete: "Del",
+	insert: "Ins",
+	home: "Home",
+	end: "End",
+	pageUp: "PgUp",
+	pageDown: "PgDn",
+	up: "↑",
+	down: "↓",
+	left: "←",
+	right: "→",
+};
+
+function formatKey(key: string): string {
+	const parts: string[] = [];
+	let rest = key;
+	for (;;) {
+		const match = /^(ctrl|shift|alt|super)\+(.+)$/i.exec(rest);
+		if (!match) break;
+		const mod = match[1]!.toLowerCase();
+		parts.push(mod[0]!.toUpperCase() + mod.slice(1));
+		rest = match[2]!;
+	}
+	const named = KEY_NAMES[rest] ?? KEY_NAMES[rest.toLowerCase()];
+	if (named) {
+		parts.push(named);
+	} else if (/^f\d+$/i.test(rest)) {
+		parts.push(rest.toUpperCase());
+	} else if (parts.length > 0 && rest.length === 1) {
+		parts.push(rest.toUpperCase());
+	} else {
+		parts.push(rest);
+	}
+	return parts.join("+");
+}
+
+function cancelKeyLabel(keybindings: KeybindingsManager | undefined): string {
+	const keys = typeof keybindings?.getKeys === "function" ? keybindings.getKeys("tui.select.cancel") : [];
+	if (keys.length === 0) return "Esc";
+	// pi's default binding is ["escape", "ctrl+c"]; keep the short "Esc" label unless remapped.
+	if (keys.every((key) => key === "escape" || key === "esc")) return "Esc";
+	if (keys.length === 2 && (keys[0] === "escape" || keys[0] === "esc") && keys[1] === "ctrl+c") return "Esc";
+	return keys.map(formatKey).join("/");
 }
